@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { useStore } from '../data/StoreProvider';
 import { closeSession, currentSession, summarizeSession } from '../data/store';
-import { money, round2 } from '../domain/rules';
-import { Button, EmptyState, Field, MetricCard, StatusBadge } from '../ui';
+import { money, round2, saleLabel } from '../domain/rules';
+import { Button, EmptyState, Field, MetricCard, Modal, StatusBadge } from '../ui';
 import { ChartColumn } from 'lucide-react';
 
 export default function Cierre() {
   const { state, user, run, toast } = useStore();
   const session = currentSession(state, user!.id);
   const [counted, setCounted] = useState('');
+  const [confirming, setConfirming] = useState(false);
 
   if (!session) {
     return (
@@ -51,17 +52,26 @@ export default function Cierre() {
               <span className="t-h3">{diff === 0 ? 'Cuadra' : diff > 0 ? 'Sobrante' : 'Faltante'}</span><strong>{money(Math.abs(diff))}</strong>
             </div>
           )}
-          <Button size="lg" disabled={diff === undefined} onClick={() => {
-            if (!confirm('¿Cerrar la caja? Después no se pueden registrar más ventas en este turno.')) return;
-            if (run((s) => closeSession(s, session.id, c))) toast({ tone: 'success', title: 'Caja cerrada', body: diff === 0 ? 'El efectivo cuadra.' : `Diferencia: ${money(diff!)}` });
-          }}>Cerrar caja</Button>
+          <Button size="lg" disabled={diff === undefined} onClick={() => setConfirming(true)}>Cerrar caja</Button>
+          {confirming && (
+            <Modal title="¿Cerrar la caja?" onClose={() => setConfirming(false)} width={440}
+              footer={<>
+                <Button variant="secondary" onClick={() => setConfirming(false)}>Volver</Button>
+                <Button onClick={() => {
+                  setConfirming(false);
+                  if (run((s) => closeSession(s, session.id, c))) toast({ tone: 'success', title: 'Caja cerrada', body: diff === 0 ? 'El efectivo cuadra.' : `Diferencia: ${money(diff!)}` });
+                }}>Sí, cerrar caja</Button>
+              </>}>
+              <p style={{ margin: 0 }}>Después no se pueden registrar más ventas en este turno. Efectivo contado: <b>{money(c)}</b>{diff ? <> · {diff > 0 ? 'sobrante' : 'faltante'} de <b>{money(Math.abs(diff))}</b></> : null}.</p>
+            </Modal>
+          )}
         </div>
         <div className="app-panel">
           <h2 className="t-h2" style={{ marginBottom: 8 }}>Ventas anuladas</h2>
           {sum.voided.length === 0 ? <p className="t-muted">Ninguna en este turno.</p> : (
             <ul className="app-list">
               {sum.voided.map((v) => (
-                <li key={v.id}><span><b>#{v.number}</b> · {v.voidReason}</span><span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span className="t-num">{money(v.total)}</span><StatusBadge status="out">Anulada</StatusBadge></span></li>
+                <li key={v.id}><span><b>{saleLabel(v)}</b> · {v.voidReason}</span><span style={{ display: 'flex', gap: 8, alignItems: 'center' }}><span className="t-num">{money(v.total)}</span><StatusBadge status="out">Anulada</StatusBadge></span></li>
               ))}
             </ul>
           )}

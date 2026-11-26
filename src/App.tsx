@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { stockStatus } from './domain/rules';
 import { useStore } from './data/StoreProvider';
+import { asset } from './data/storage';
 import { Button, Modal, Notice } from './ui';
 import Setup from './screens/Setup';
 import Login from './screens/Login';
@@ -43,7 +44,7 @@ export default function App() {
   return (
     <div className={`app${inCaja ? ' in-caja' : ''}`}>
       <aside className={`ps-side${inCaja ? ' is-collapsed' : ''}`}>
-        <div className="ps-side-brand"><img src="/plastisof-simbolo.png" alt="PLASTISOF" />{!inCaja && 'PLASTISOF'}</div>
+        <div className="ps-side-brand"><img src={asset("plastisof-simbolo.png")} alt="PLASTISOF" />{!inCaja && 'PLASTISOF'}</div>
         <nav className="ps-nav" aria-label="Principal">
           {nav.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.to === '/'} title={inCaja ? n.label : undefined}

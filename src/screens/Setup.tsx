@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { asset } from '../data/storage';
 import { useStore } from '../data/StoreProvider';
 import { deviceSignIn, supa } from '../data/remote';
 import { Button, Field, Notice } from '../ui';
@@ -17,13 +18,13 @@ export default function Setup() {
   }, [device]);
 
   if (device === 'checking') {
-    return <div className="login"><div className="login-card"><img className="login-logo" src="/plastisof-logo.png" alt="PLASTISOF" /><p className="t-muted">Conectando…</p></div></div>;
+    return <div className="login"><div className="login-card"><img className="login-logo" src={asset("plastisof-logo.png")} alt="PLASTISOF" /><p className="t-muted">Conectando…</p></div></div>;
   }
 
   return (
     <div className="login">
       <div className="login-card" style={{ alignItems: 'stretch' }}>
-        <img className="login-logo" src="/plastisof-logo.png" alt="PLASTISOF — Distribuidora de desechables" style={{ alignSelf: 'center' }} />
+        <img className="login-logo" src={asset("plastisof-logo.png")} alt="PLASTISOF — Distribuidora de desechables" style={{ alignSelf: 'center' }} />
         <h1 className="t-h2" style={{ textAlign: 'center' }}>Configurar este equipo</h1>
         {device === 'unregistered' ? (<>
           <Notice tone="warning" title="Este equipo todavía no está registrado">

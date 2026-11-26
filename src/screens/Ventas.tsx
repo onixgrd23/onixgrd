@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Receipt as ReceiptIcon } from 'lucide-react';
 import { useStore } from '../data/StoreProvider';
+import { PREVIEW } from '../data/storage';
 import { voidSale } from '../data/store';
 import { money, saleLabel } from '../domain/rules';
 import type { Sale } from '../domain/types';
@@ -38,7 +39,7 @@ export default function Ventas() {
         </div>
       )}
       {view && <Modal title={`Venta ${saleLabel(view)}`} onClose={() => setView(undefined)} width={420}
-        footer={<Button variant="secondary" onClick={() => window.print()}>Imprimir</Button>}><Receipt sale={view} /></Modal>}
+        footer={PREVIEW ? undefined : <Button variant="secondary" onClick={() => window.print()}>Imprimir</Button>}><Receipt sale={view} /></Modal>}
       {voiding && <Anular sale={voiding} onClose={() => setVoiding(undefined)} />}
     </div>
   );

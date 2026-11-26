@@ -1,3 +1,4 @@
+import { asset } from '../data/storage';
 import { useStore } from '../data/StoreProvider';
 import { money, saleLabel } from '../domain/rules';
 import type { Sale } from '../domain/types';
@@ -10,7 +11,7 @@ export function Receipt({ sale }: { sale: Sale }) {
   const pay = { efectivo: 'Efectivo', tarjeta: 'Tarjeta', transferencia: 'Transferencia' };
   return (
     <div className="receipt">
-      <img src="/plastisof-logo.png" alt="PLASTISOF" />
+      <img src={asset("plastisof-logo.png")} alt="PLASTISOF" />
       <div className="c">Distribuidora de desechables<br />La Vega, República Dominicana</div>
       <hr />
       <div className="r"><span>Venta {saleLabel(sale)}</span><span>{d.toLocaleDateString('es-DO')} {d.toLocaleTimeString('es-DO', { hour: '2-digit', minute: '2-digit' })}</span></div>

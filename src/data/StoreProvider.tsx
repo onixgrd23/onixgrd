@@ -6,6 +6,7 @@ import { currentDevice, deviceSignOut, pullSnapshot, pushOp, remoteConfigured, s
 import { seedState } from './seed';
 import { BusinessError, type AppState } from './store';
 import { emptyRemoteState, flushOutbox, mergeSnapshot } from './sync';
+import { local, session } from './storage';
 
 // Modo local (sin variables de Supabase): datos de prueba guardados solo en este equipo.
 // Modo en línea: los datos vienen de Supabase; este equipo guarda una copia para seguir
@@ -15,7 +16,7 @@ const SYNC_EVERY_MS = 30_000;
 
 function load(): AppState {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = local.get(KEY);
     if (raw) {
       const s = JSON.parse(raw) as AppState;
       if (s.version === 1) return s;
@@ -62,12 +63,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState>(load);
   const stateRef = useRef(state);
   stateRef.current = state;
-  const [userId, setUserId] = useState<string | undefined>(() => sessionStorage.getItem('plastisof:user') ?? undefined);
+  const [userId, setUserId] = useState<string | undefined>(() => session.get('plastisof:user') ?? undefined);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [reachable, setReachable] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [device, setDevice] = useState<DeviceState>(remoteConfigured ? 'checking' : { id: 'local', code: '', name: 'Este equipo' });
-  const [theme, setThemeState] = useState<'light' | 'dark'>(() => (localStorage.getItem('plastisof:theme') as 'dark') ?? 'light');
+  const [theme, setThemeState] = useState<'light' | 'dark'>(() => {
+    const saved = local.get('plastisof:theme');
+    if (saved === 'light' || saved === 'dark') return saved;
+    const host = document.documentElement.dataset.theme;
+    if (host === 'light' || host === 'dark') return host;
+    return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  });
+  const themeChosen = useRef(local.get('plastisof:theme') !== null);
   const [toasts, setToasts] = useState<Toast[]>([]);
   const syncLock = useRef<Promise<boolean> | null>(null);
 
@@ -77,10 +85,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setState(next);
   }, []);
 
-  useEffect(() => { localStorage.setItem(KEY, JSON.stringify(state)); }, [state]);
+  useEffect(() => { local.set(KEY, JSON.stringify(state)); }, [state]);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
-    localStorage.setItem('plastisof:theme', theme);
+    if (themeChosen.current) local.set('plastisof:theme', theme);
   }, [theme]);
   useEffect(() => {
     const on = () => setOnline(true), off = () => setOnline(false);
@@ -174,23 +182,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     async login(id, pin) {
       const u = state.users.find((x) => x.id === id);
       if (!u || !(await checkPin(u, pin))) return false;
-      sessionStorage.setItem('plastisof:user', u.id);
+      session.set('plastisof:user', u.id);
       setUserId(u.id);
       return true;
     },
-    logout() { sessionStorage.removeItem('plastisof:user'); setUserId(undefined); },
+    logout() { session.remove('plastisof:user'); setUserId(undefined); },
     async verifyAdmin(pin) {
       for (const u of state.users.filter((x) => x.role === 'admin')) if (await checkPin(u, pin)) return u;
       return undefined;
     },
     can: (p) => can(user?.role, p),
     dismiss: (id) => setToasts((x) => x.filter((y) => y.id !== id)),
-    setTheme: setThemeState,
+    setTheme(t) { themeChosen.current = true; setThemeState(t); },
     resetDemo() { const s = { ...seedState(), mode: 'local' as const }; stateRef.current = s; setState(s); },
     refreshDevice,
     async unlinkDevice() {
       await deviceSignOut();
-      sessionStorage.removeItem('plastisof:user');
+      session.remove('plastisof:user');
       setUserId(undefined);
       if (!stateRef.current.outbox?.length) apply(() => emptyRemoteState());
       setDevice('signed-out');

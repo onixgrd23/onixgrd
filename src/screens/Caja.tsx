@@ -2,6 +2,7 @@ import { Banknote, CreditCard, MessageCircle, Pause, Printer, ArrowLeftRight, Sc
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useStore } from '../data/StoreProvider';
+import { PREVIEW } from '../data/storage';
 import { CATEGORIES } from '../data/seed';
 import { completeSale, currentSession, holdTicket, openSession, takeHeld, uid } from '../data/store';
 import { changeDue, matchesSearch, money, priceTicket, round2, saleLabel, stockStatus, totals, units } from '../domain/rules';
@@ -200,14 +201,14 @@ function Venta({ sessionId }: { sessionId: string }) {
             if (!synced) toast({ tone: 'warning', title: 'NCF pendiente', body: 'La venta quedó guardada; el comprobante se asignará al reconectar.' });
           }
           if (c.receipt === 'whatsapp') openWhatsApp(sale, c.phone);
-          if (c.receipt === 'impreso') setTimeout(() => window.print(), 300);
+          if (c.receipt === 'impreso' && !PREVIEW) setTimeout(() => window.print(), 300);
           if (!online) toast({ tone: 'info', title: 'Venta guardada sin conexión', body: 'Se sincronizará al volver la conexión.' });
         }} />
       )}
       {done && (
         <Modal title="Venta completada" onClose={() => setDone(undefined)} width={440}
           footer={<>
-            <Button variant="secondary" icon={Printer} onClick={() => window.print()}>Imprimir</Button>
+            {!PREVIEW && <Button variant="secondary" icon={Printer} onClick={() => window.print()}>Imprimir</Button>}
             <Button variant="secondary" icon={MessageCircle} onClick={() => openWhatsApp(done)}>WhatsApp</Button>
             <Button onClick={() => { setDone(undefined); searchRef.current?.focus(); }}>Nueva venta</Button>
           </>}>

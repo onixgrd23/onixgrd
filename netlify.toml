@@ -1,0 +1,13 @@
+# Configuración para Netlify: se detecta sola al importar el repositorio.
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "20"
+
+# La app maneja sus propias rutas (/caja, /productos…): toda dirección abre index.html.
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

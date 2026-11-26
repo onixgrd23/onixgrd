@@ -10,7 +10,7 @@ Punto de venta e inventario conectados para PLASTISOF, distribuidora de desechab
 | --- | --- |
 | Inicio | Inicio de sesión con usuario y PIN de 4 dígitos · Panel: ventas del día, número de ventas, existencia baja, últimas entradas |
 | Caja | Apertura de caja · Venta: buscador y lector de código de barras, filtros por categoría, tarjetas con existencia, ticket con presentaciones (unidad, paquete, fardo), Detalle / Por mayor, precio mayor automático, descuento, ITBIS 18 %, ventas en espera · Cobro: efectivo con devuelta, tarjeta, transferencia o mixto, NCF B01/B02, recibo impreso (80 mm), por WhatsApp o ninguno · Cierre de caja (cuadre) · Ventas y anulación con PIN del administrador |
-| Inventario | Lista de productos con filtros, estados y exportar a CSV · Ficha de producto con margen calculado y presentaciones · Ajuste de existencia con motivo obligatorio · Entrada de mercancía por factura · Historial de movimientos (kardex) |
+| Inventario | Lista de productos con filtros, estados y exportar a CSV · Ficha de producto con foto (subir, arrastrar, pegar o tomar con la cámara del celular), margen calculado y presentaciones · Ajuste de existencia con motivo obligatorio · Entrada de mercancía por factura · Historial de movimientos (kardex) |
 
 Perfiles, como pide el brief:
 
@@ -47,6 +47,8 @@ Con esto todos los equipos ven las mismas existencias al instante. Si se cae el 
 3. **Crea las cuentas de los equipos.** En **Authentication → Users → Add user → Create new user**, crea una por equipo, con correo y contraseña. Por ejemplo `caja1@plastisof.do`. Marca *Auto Confirm User*. Copia el **User UID** de cada una.
 4. **Agrega personas, equipos y NCF.** Abre [`supabase/setup.sql`](supabase/setup.sql) y cambia los nombres, los PIN y los UID de los equipos. Si ya tienes la secuencia de NCF de la DGII, agrégala ahí también. Pégalo en el **SQL Editor** y pulsa **Run**.
 5. **Copia los datos de conexión.** En **Project Settings → API** copia la **Project URL** y la **anon public key**.
+
+Las fotos de los productos se guardan en Supabase Storage, en un espacio público llamado `productos` que crea `schema.sql`. Si ya habías corrido `schema.sql` antes, córrelo otra vez: se puede repetir sin perder datos. La app reduce cada foto a 640 px antes de subirla, unos 30 a 60 KB.
 
 ### 2. Conectar la app
 

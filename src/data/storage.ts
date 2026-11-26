@@ -4,7 +4,8 @@ function safe(kind: 'local' | 'session') {
   const get = () => { try { return kind === 'local' ? window.localStorage : window.sessionStorage; } catch { return undefined; } };
   return {
     get(key: string): string | null { try { return get()?.getItem(key) ?? null; } catch { return null; } },
-    set(key: string, value: string) { try { get()?.setItem(key, value); } catch { /* sin almacenamiento */ } },
+    /** Devuelve false si no se pudo guardar (sin almacenamiento o espacio lleno). */
+    set(key: string, value: string): boolean { try { get()?.setItem(key, value); return true; } catch { return false; } },
     remove(key: string) { try { get()?.removeItem(key); } catch { /* sin almacenamiento */ } },
   };
 }

@@ -8,6 +8,7 @@ import { margin, money, stockStatus, units } from '../domain/rules';
 import type { Product } from '../domain/types';
 import { Button, EmptyState, Field, Modal, Select, StatusBadge } from '../ui';
 import { Package } from 'lucide-react';
+import { ProductPhoto } from './ProductPhoto';
 
 const blank = (code = ''): Product => ({
   id: uid(), code, name: '', category: 'desechables', supplier: '', cost: 0, priceRetail: 0, priceWholesale: 0,
@@ -69,6 +70,8 @@ export default function Ficha() {
       <fieldset disabled={!editable} style={{ border: 0, padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 24 }}>
         <div className="app-panel" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           <h2 className="t-h2">Datos del producto</h2>
+          <div className="ficha-datos">
+          <ProductPhoto productId={p.id} name={p.name} value={p.image} editable={editable} onChange={(url) => set('image', url)} />
           <div className="app-form">
             <Field label="Nombre" value={p.name} onChange={(e) => set('name', e.target.value)} autoFocus={isNew} placeholder="Ej.: Vaso foam 8 oz" />
             <Field label="Código de barras" value={p.code} onChange={(e) => set('code', e.target.value.replace(/\s/g, ''))} placeholder="Escanea o escribe" />
@@ -77,6 +80,7 @@ export default function Ficha() {
             </Select>
             <Field label="Proveedor" value={p.supplier} onChange={(e) => set('supplier', e.target.value)} list="proveedores" />
             <datalist id="proveedores">{[...new Set(state.products.map((x) => x.supplier))].map((s) => <option key={s} value={s} />)}</datalist>
+          </div>
           </div>
         </div>
 

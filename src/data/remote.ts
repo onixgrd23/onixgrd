@@ -147,3 +147,21 @@ export function subscribeChanges(onChange: () => void): () => void {
     .subscribe();
   return () => { void supa().removeChannel(ch); };
 }
+
+// ---------- Fotos de productos (Supabase Storage, bucket público "productos") ----------
+export async function uploadProductImage(productId: string, image: Blob): Promise<string> {
+  const ext = image.type === 'image/webp' ? 'webp' : 'jpg';
+  const path = `${productId}/${Date.now()}.${ext}`;
+  let res;
+  try {
+    res = await supa().storage.from('productos').upload(path, image, { contentType: image.type, cacheControl: '31536000', upsert: false });
+  } catch (e) {
+    throw new TransientError(String(e));
+  }
+  if (res.error) {
+    if (/bucket not found/i.test(res.error.message)) throw new RejectedError('Falta crear el espacio de fotos en Supabase (corre de nuevo supabase/schema.sql).');
+    if (/row-level security|unauthorized|403/i.test(res.error.message)) throw new RejectedError('Este equipo no tiene permiso para subir fotos.');
+    throw new TransientError(res.error.message);
+  }
+  return supa().storage.from('productos').getPublicUrl(path).data.publicUrl;
+}

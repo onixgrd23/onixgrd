@@ -439,3 +439,22 @@ exception when duplicate_object then null; when undefined_object then null; end 
 do $$ begin
   alter publication supabase_realtime add table sales;
 exception when duplicate_object then null; when undefined_object then null; end $$;
+
+-- ---------- Fotos de productos ----------
+-- Espacio público "productos" en Supabase Storage: cualquiera con el enlace ve la foto
+-- (se muestran en la caja y en el catálogo), solo los equipos registrados pueden subir.
+do $$ begin
+  if to_regclass('storage.buckets') is null then return; end if;   -- Postgres sin Supabase (pruebas)
+  insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('productos', 'productos', true, 2097152, array['image/webp', 'image/jpeg', 'image/png'])
+  on conflict (id) do update set public = true, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+  drop policy if exists "equipos suben fotos" on storage.objects;
+  create policy "equipos suben fotos" on storage.objects for insert to authenticated
+    with check (bucket_id = 'productos' and public.is_device());
+  drop policy if exists "equipos reemplazan fotos" on storage.objects;
+  create policy "equipos reemplazan fotos" on storage.objects for update to authenticated
+    using (bucket_id = 'productos' and public.is_device());
+  drop policy if exists "equipos borran fotos" on storage.objects;
+  create policy "equipos borran fotos" on storage.objects for delete to authenticated
+    using (bucket_id = 'productos' and public.is_device());
+end $$;

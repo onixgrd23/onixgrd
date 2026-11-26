@@ -130,3 +130,26 @@ a { color: var(--accent-text); }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
 @media (max-width: 900px) { .app .app-sync { display: none; } }
+
+/* Foto del producto (ficha) */
+.ficha-datos { display: grid; grid-template-columns: 200px 1fr; gap: var(--space-6); align-items: start; }
+.ficha-datos .app-form { min-width: 0; }
+.photo { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+.photo-frame { position: relative; width: 100%; max-width: 100%; aspect-ratio: 1 / 1; border-radius: var(--radius-lg); overflow: hidden; background: var(--surface-muted); border: 2px dashed transparent; }
+.photo-frame img { width: 100%; height: 100%; object-fit: cover; display: block; background: #ffffff; }
+.photo-frame.is-over { border-color: var(--primary); background: var(--primary-tint); }
+.photo-empty { width: 100%; border: 0; background: transparent; cursor: default; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-4); color: var(--ink-muted); font: 600 13px/18px var(--font-sans); text-align: center; }
+.photo-busy { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--scrim); color: #ffffff; font: 700 14px/18px var(--font-sans); }
+.photo-actions { display: flex; gap: var(--space-2); align-items: center; }
+.photo-actions .ps-btn-secondary { flex: 1; }
+.ps-thumb { overflow: hidden; }
+.ps-thumb img { width: 100%; height: 100%; object-fit: cover; }
+@media (max-width: 640px) { .ficha-datos { grid-template-columns: 1fr; } .photo { max-width: 260px; } }
+button.photo-empty { cursor: pointer; }
+button.photo-empty:hover { color: var(--accent-text); }
+button.photo-empty:focus-visible { outline: 2px solid var(--focus); outline-offset: -4px; }
+/* Tarjeta de caja: precio arriba y existencia debajo, igual en todas las tarjetas y a cualquier ancho */
+.ps-card-foot { flex-direction: column; align-items: flex-start; gap: 2px; }
+.ps-card-price { white-space: nowrap; }
+.ps-card-stock { display: flex; align-items: baseline; gap: 6px; text-align: left; white-space: nowrap; }
+.ps-card-stock b { display: inline; }

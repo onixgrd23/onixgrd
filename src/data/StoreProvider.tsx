@@ -85,7 +85,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setState(next);
   }, []);
 
-  useEffect(() => { local.set(KEY, JSON.stringify(state)); }, [state]);
+  const warnedFull = useRef(false);
+  useEffect(() => {
+    if (!local.set(KEY, JSON.stringify(state)) && !warnedFull.current) {
+      warnedFull.current = true;
+      toast({ tone: 'warning', title: 'El almacenamiento de este equipo está lleno', body: 'Los últimos cambios podrían no conservarse al recargar. Conecta la base de datos en línea para guardar las fotos en el servidor.' });
+    }
+  }, [state]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     if (themeChosen.current) local.set('plastisof:theme', theme);

@@ -1,5 +1,5 @@
 import { useStore } from '../data/StoreProvider';
-import { money } from '../domain/rules';
+import { money, saleLabel } from '../domain/rules';
 import type { Sale } from '../domain/types';
 
 // Recibo para impresora térmica de 80 mm (se imprime con window.print; ver @media print en app.css).
@@ -13,10 +13,11 @@ export function Receipt({ sale }: { sale: Sale }) {
       <img src="/plastisof-logo.png" alt="PLASTISOF" />
       <div className="c">Distribuidora de desechables<br />La Vega, República Dominicana</div>
       <hr />
-      <div className="r"><span>Venta #{sale.number}</span><span>{d.toLocaleDateString('es-DO')} {d.toLocaleTimeString('es-DO', { hour: '2-digit', minute: '2-digit' })}</span></div>
+      <div className="r"><span>Venta {saleLabel(sale)}</span><span>{d.toLocaleDateString('es-DO')} {d.toLocaleTimeString('es-DO', { hour: '2-digit', minute: '2-digit' })}</span></div>
       <div>Cajero: {cashier}</div>
       {sale.customer && <div>Cliente: {sale.customer}</div>}
       {sale.ncf && <div>NCF: {sale.ncf} · {sale.ncf.startsWith('B01') ? 'Crédito fiscal' : 'Consumidor final'}</div>}
+      {!sale.ncf && sale.ncfType && <div>NCF: pendiente de asignar</div>}
       <div>Modalidad: {sale.mode === 'mayor' ? 'Por mayor' : 'Detalle'}</div>
       <hr />
       {sale.lines.map((l) => (

@@ -1,6 +1,6 @@
 // Estado de la aplicación y operaciones. Toda modificación de existencias pasa por aquí
 // (venta, anulación, entrada, ajuste) y deja su movimiento en el kardex.
-import { applyMovement, changeDue, priceTicket, round2, totals } from '../domain/rules';
+import { applyMovement, changeDue, priceTicket, round2, saleLabel, totals } from '../domain/rules';
 import type {
   CashSession, GoodsReceipt, HeldTicket, Movement, MovementType, Payment, Product,
   ReceiptChannel, Sale, SaleMode, TicketLine, User,
@@ -17,6 +17,26 @@ export interface AppState {
   held: HeldTicket[];
   nextSaleNumber: number;
   nextNcf: { B01: number; B02: number };
+  /** 'local': datos solo en este equipo (prueba). 'remote': sincronizado con Supabase. */
+  mode?: 'local' | 'remote';
+  /** Código de este equipo en modo en línea (C1, ALM…). */
+  deviceCode?: string;
+  /** Operaciones por enviar al servidor, en orden. Solo en modo en línea. */
+  outbox?: Op[];
+  /** Operaciones que el servidor rechazó (para revisión del administrador). */
+  rejected?: (Op & { error: string })[];
+  lastSyncAt?: string;
+}
+
+export type OpKind = 'open_session' | 'close_session' | 'register_sale' | 'void_sale' | 'receive_goods' | 'adjust_stock' | 'save_product';
+
+/** Una operación pendiente de enviar: el payload es exactamente lo que recibe la función del servidor. */
+export interface Op {
+  id: string;
+  kind: OpKind;
+  at: string;
+  label: string;
+  payload: Record<string, unknown>;
 }
 
 export class BusinessError extends Error {}
@@ -26,6 +46,12 @@ export const uid = () =>
 
 const now = () => new Date().toISOString();
 
+/** En modo en línea agrega la operación a la cola de envío; en modo local no hace nada. */
+function enqueue(s: AppState, kind: OpKind, label: string, payload: Record<string, unknown>): AppState {
+  if (s.mode !== 'remote') return s;
+  return { ...s, outbox: [...(s.outbox ?? []), { id: uid(), kind, at: now(), label, payload }] };
+}
+
 function productMap(s: AppState) {
   return new Map(s.products.map((p) => [p.id, p]));
 }
@@ -33,7 +59,7 @@ function productMap(s: AppState) {
 /** Aplica varios movimientos de existencia de forma atómica sobre el estado. */
 function moveStock(
   s: AppState,
-  items: { productId: string; qty: number; type: MovementType; ref?: string; reason?: string }[],
+  items: { productId: string; qty: number; type: MovementType; ref?: string; reason?: string; id?: string }[],
   userId: string,
   at = now(),
 ): AppState {
@@ -42,7 +68,7 @@ function moveStock(
   for (const it of items) {
     const p = products.get(it.productId);
     if (!p) throw new BusinessError('Producto no encontrado');
-    const r = applyMovement(p, it.type, it.qty, { id: uid(), at, userId, ref: it.ref, reason: it.reason });
+    const r = applyMovement(p, it.type, it.qty, { id: it.id ?? uid(), at, userId, ref: it.ref, reason: it.reason });
     products.set(p.id, r.product);
     movements.push(r.movement);
   }
@@ -57,12 +83,14 @@ function moveStock(
 
 export function openSession(s: AppState, cashierId: string, openingAmount: number): { state: AppState; session: CashSession } {
   if (openingAmount < 0) throw new BusinessError('El monto inicial no puede ser negativo');
-  const session: CashSession = { id: uid(), cashierId, openedAt: now(), openingAmount: round2(openingAmount) };
-  return { state: { ...s, sessions: [session, ...s.sessions] }, session };
+  const session: CashSession = { id: uid(), cashierId, deviceCode: s.deviceCode, openedAt: now(), openingAmount: round2(openingAmount) };
+  const state = enqueue({ ...s, sessions: [session, ...s.sessions] }, 'open_session', 'Apertura de caja',
+    { id: session.id, user_id: cashierId, opened_at: session.openedAt, opening_amount: session.openingAmount });
+  return { state, session };
 }
 
 export function currentSession(s: AppState, cashierId: string): CashSession | undefined {
-  return s.sessions.find((x) => x.cashierId === cashierId && !x.closedAt);
+  return s.sessions.find((x) => x.cashierId === cashierId && !x.closedAt && (!s.deviceCode || !x.deviceCode || x.deviceCode === s.deviceCode));
 }
 
 export interface SaleInput {
@@ -95,7 +123,10 @@ export function completeSale(s: AppState, input: SaleInput): { state: AppState; 
 
   let ncf: string | undefined;
   let nextNcf = s.nextNcf;
-  if (input.ncfType) {
+  if (input.ncfType && s.mode === 'remote' && input.offline) {
+    throw new BusinessError('El comprobante fiscal (NCF) necesita conexión. Cobra sin NCF o espera a que vuelva la conexión.');
+  }
+  if (input.ncfType && s.mode !== 'remote') {
     const n = s.nextNcf[input.ncfType];
     ncf = input.ncfType + String(n).padStart(8, '0');
     nextNcf = { ...s.nextNcf, [input.ncfType]: n + 1 };
@@ -105,6 +136,8 @@ export function completeSale(s: AppState, input: SaleInput): { state: AppState; 
   const sale: Sale = {
     id: uid(),
     number: s.nextSaleNumber,
+    deviceCode: s.deviceCode,
+    ncfType: input.ncfType,
     at,
     cashierId: input.cashierId,
     sessionId: input.sessionId,
@@ -126,11 +159,21 @@ export function completeSale(s: AppState, input: SaleInput): { state: AppState; 
   // Regla central: cada línea resta su cantidad en unidades (un fardo de 50 resta 50).
   let state = moveStock(
     s,
-    priced.map((l) => ({ productId: l.productId, qty: -l.totalUnits, type: 'venta' as const, ref: `Venta #${sale.number}` })),
+    priced.map((l) => ({ productId: l.productId, qty: -l.totalUnits, type: 'venta' as const, ref: `Venta ${saleLabel(sale)}` })),
     input.cashierId,
     at,
   );
   state = { ...state, sales: [sale, ...state.sales], nextSaleNumber: s.nextSaleNumber + 1, nextNcf };
+  state = enqueue(state, 'register_sale', `Venta ${saleLabel(sale)}`, {
+    id: sale.id, number: sale.number, at, user_id: sale.cashierId, session_id: sale.sessionId, mode: sale.mode,
+    customer: sale.customer ?? null, discount: sale.discount, receipt: sale.receipt, ncf_type: input.ncfType ?? null,
+    lines: priced.map((l) => ({
+      key: l.key, product_id: l.productId, presentation_id: l.presentationId, name: l.name, presentation_label: l.presentationLabel,
+      units_per: l.unitsPer, qty: l.qty, unit_price: l.unitPrice, retail_unit_price: l.retailUnitPrice,
+      wholesale_applied: l.wholesaleApplied, subtotal: l.subtotal,
+    })),
+    payments: sale.payments,
+  });
   return { state, sale };
 }
 
@@ -144,13 +187,13 @@ export function voidSale(s: AppState, saleId: string, adminId: string, reason: s
   if (sale.status === 'anulada') throw new BusinessError('Esta venta ya fue anulada');
   const state = moveStock(
     s,
-    sale.lines.map((l) => ({ productId: l.productId, qty: l.totalUnits, type: 'anulacion' as const, ref: `Venta #${sale.number}`, reason })),
+    sale.lines.map((l) => ({ productId: l.productId, qty: l.totalUnits, type: 'anulacion' as const, ref: `Venta ${saleLabel(sale)}`, reason })),
     adminId,
   );
-  return {
+  return enqueue({
     ...state,
     sales: state.sales.map((x) => (x.id === saleId ? { ...x, status: 'anulada', voidReason: reason.trim(), voidedBy: adminId } : x)),
-  };
+  }, 'void_sale', `Anulación ${saleLabel(sale)}`, { sale_id: saleId, user_id: adminId, reason: reason.trim(), at: now() });
 }
 
 export function holdTicket(s: AppState, t: Omit<HeldTicket, 'id' | 'at'>): AppState {
@@ -190,7 +233,13 @@ export function summarizeSession(s: AppState, sessionId: string): SessionSummary
 }
 
 export function closeSession(s: AppState, sessionId: string, countedCash: number): AppState {
-  return { ...s, sessions: s.sessions.map((x) => (x.id === sessionId ? { ...x, closedAt: now(), countedCash: round2(countedCash) } : x)) };
+  const session = s.sessions.find((x) => x.id === sessionId);
+  if (!session) throw new BusinessError('Caja no encontrada');
+  const closedAt = now();
+  return enqueue(
+    { ...s, sessions: s.sessions.map((x) => (x.id === sessionId ? { ...x, closedAt, countedCash: round2(countedCash) } : x)) },
+    'close_session', 'Cierre de caja', { id: sessionId, user_id: session.cashierId, closed_at: closedAt, counted_cash: round2(countedCash) },
+  );
 }
 
 // ---------- Inventario ----------
@@ -212,7 +261,10 @@ export function receiveGoods(
     state = { ...state, products: state.products.map((p) => (costs.has(p.id) && costs.get(p.id)! > 0 ? { ...p, cost: round2(costs.get(p.id)!) } : p)) };
   }
   const receipt: GoodsReceipt = { id: uid(), at: now(), userId: input.userId, supplier: input.supplier.trim(), invoice: input.invoice.trim(), lines };
-  return { ...state, receipts: [receipt, ...state.receipts] };
+  return enqueue({ ...state, receipts: [receipt, ...state.receipts] }, 'receive_goods', `Entrada factura ${receipt.invoice}`, {
+    id: receipt.id, at: receipt.at, user_id: input.userId, supplier: receipt.supplier, invoice: receipt.invoice, update_cost: input.updateCost,
+    lines: lines.map((l) => ({ product_id: l.productId, units: l.units, cost: l.cost })),
+  });
 }
 
 export function adjustStock(s: AppState, input: { productId: string; counted: number; reason: string; userId: string }): AppState {
@@ -221,7 +273,12 @@ export function adjustStock(s: AppState, input: { productId: string; counted: nu
   if (!p) throw new BusinessError('Producto no encontrado');
   const diff = Math.round(input.counted) - p.stock;
   if (diff === 0) throw new BusinessError('La cantidad contada es igual a la existencia actual');
-  return moveStock(s, [{ productId: p.id, qty: diff, type: 'ajuste', reason: input.reason.trim() }], input.userId);
+  const id = uid();
+  const at = now();
+  return enqueue(
+    moveStock(s, [{ productId: p.id, qty: diff, type: 'ajuste', reason: input.reason.trim(), id }], input.userId, at),
+    'adjust_stock', `Ajuste ${p.name}`, { id, at, user_id: input.userId, product_id: p.id, qty: diff, reason: input.reason.trim() },
+  );
 }
 
 export function saveProduct(s: AppState, product: Product, userId: string, initialStock = 0): AppState {
@@ -231,11 +288,21 @@ export function saveProduct(s: AppState, product: Product, userId: string, initi
   if (s.products.some((p) => p.code && p.code === product.code && p.id !== product.id))
     throw new BusinessError(`Ya existe un producto con el código ${product.code}`);
   const exists = s.products.some((p) => p.id === product.id);
+  const payload = {
+    user_id: userId, initial_stock: exists ? 0 : initialStock,
+    product: {
+      id: product.id, code: product.code, name: product.name, category: product.category, supplier: product.supplier,
+      cost: product.cost, price_retail: product.priceRetail, price_wholesale: product.priceWholesale,
+      wholesale_min_units: product.wholesaleMinUnits, min_stock: product.minStock, image_url: product.image ?? null, active: product.active,
+    },
+    presentations: product.presentations.map((p) => ({ id: p.id, label: p.label, units: p.units })),
+  };
   if (exists) {
     // La existencia no se edita desde la ficha: solo con entradas, ventas o ajustes.
-    return { ...s, products: s.products.map((p) => (p.id === product.id ? { ...product, stock: p.stock } : p)) };
+    return enqueue({ ...s, products: s.products.map((p) => (p.id === product.id ? { ...product, stock: p.stock } : p)) },
+      'save_product', `Producto ${product.name}`, payload);
   }
   let state: AppState = { ...s, products: [{ ...product, stock: 0 }, ...s.products] };
   if (initialStock > 0) state = moveStock(state, [{ productId: product.id, qty: initialStock, type: 'entrada', reason: 'Existencia inicial' }], userId);
-  return state;
+  return enqueue(state, 'save_product', `Producto ${product.name}`, payload);
 }

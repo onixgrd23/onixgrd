@@ -1,10 +1,12 @@
 import {
-  ChartColumn, History, House, LogOut, Moon, Package, Receipt, ShoppingCart, Sun, Truck,
+  ChartColumn, CircleCheck, CloudOff, History, House, LogOut, Moon, Package, Receipt, RefreshCw, ShoppingCart, Sun, Truck,
 } from 'lucide-react';
+import { useState } from 'react';
 import { Navigate, NavLink, Route, Routes, useLocation } from 'react-router-dom';
 import { stockStatus } from './domain/rules';
 import { useStore } from './data/StoreProvider';
-import { Button, Notice } from './ui';
+import { Button, Modal, Notice } from './ui';
+import Setup from './screens/Setup';
 import Login from './screens/Login';
 import Panel from './screens/Panel';
 import Caja from './screens/Caja';
@@ -27,8 +29,9 @@ const NAV: { to: string; label: string; icon: typeof House; perm?: Permission; b
 ];
 
 export default function App() {
-  const { user, can, logout, online, theme, setTheme, state } = useStore();
+  const { user, can, logout, online, theme, setTheme, state, remote, device } = useStore();
   const loc = useLocation();
+  if (remote && typeof device !== 'object') return <><Setup /><Toasts /></>;
   if (!user) return <><Login /><Toasts /></>;
 
   const low = state.products.filter((p) => p.active && stockStatus(p) !== 'ok').length;
@@ -51,6 +54,7 @@ export default function App() {
             </NavLink>
           ))}
         </nav>
+        {remote && <SyncBadge compact={inCaja} />}
         <div className="ps-side-user">
           <span className="ps-avatar">{initials}</span>
           {!inCaja && <div><b>{user.name}</b>{{ admin: 'Administrador', cajero: 'Cajero', almacen: 'Almacén' }[user.role]}</div>}
@@ -65,6 +69,7 @@ export default function App() {
             <Notice tone="info">Sin conexión. Las ventas se guardan en este equipo y se sincronizan al volver.</Notice>
           </div>
         )}
+        {can('anular_ventas') && <Rejected />}
         <Routes>
           <Route path="/" element={user.role === 'cajero' ? <Navigate to="/caja" replace /> : <Panel />} />
           <Route path="/caja" element={can('vender') ? <Caja /> : <Navigate to={home} replace />} />
@@ -80,6 +85,48 @@ export default function App() {
         </Routes>
       </main>
       <Toasts />
+    </div>
+  );
+}
+
+/** Estado de la sincronización con el servidor, en la barra lateral. */
+function SyncBadge({ compact }: { compact: boolean }) {
+  const { sync, online, syncNow } = useStore();
+  const label = !online ? `Sin conexión${sync.pending ? ` · ${sync.pending} por enviar` : ''}`
+    : sync.syncing ? 'Sincronizando…'
+      : sync.pending ? `${sync.pending} por enviar`
+        : 'Sincronizado';
+  const Icon = !online ? CloudOff : sync.syncing || sync.pending ? RefreshCw : CircleCheck;
+  const when = sync.lastSyncAt ? `última sincronización ${new Date(sync.lastSyncAt).toLocaleTimeString('es-DO', { hour: 'numeric', minute: '2-digit' })}` : 'aún no se ha sincronizado';
+  return (
+    <button type="button" className="app-sync" title={`${label} · ${when} · toca para sincronizar`} onClick={() => void syncNow()}
+      data-state={!online ? 'off' : sync.pending ? 'pending' : 'ok'}>
+      <Icon size={18} aria-hidden className={sync.syncing ? 'spin' : undefined} />
+      {!compact && <span>{label}</span>}
+    </button>
+  );
+}
+
+/** Operaciones que el servidor rechazó: el administrador las revisa. */
+function Rejected() {
+  const { state, clearRejected } = useStore();
+  const [open, setOpen] = useState(false);
+  const list = state.rejected ?? [];
+  if (!list.length) return null;
+  return (
+    <div style={{ padding: '8px 16px' }}>
+      <Notice tone="danger" title={`El servidor rechazó ${list.length} operación${list.length > 1 ? 'es' : ''}`}
+        action={<Button variant="ghost" onClick={() => setOpen(true)}>Revisar</Button>}>
+        No se aplicaron en la base de datos. Revísalas y corrígelas a mano si hace falta.
+      </Notice>
+      {open && (
+        <Modal title="Operaciones rechazadas" onClose={() => setOpen(false)} width={560}
+          footer={<Button variant="secondary" onClick={() => { clearRejected(); setOpen(false); }}>Ya las revisé, quitar aviso</Button>}>
+          <ul className="app-list">
+            {list.map((o) => <li key={o.id}><span><b>{o.label}</b><br /><span className="t-muted">{new Date(o.at).toLocaleString('es-DO')}</span></span><span style={{ color: 'var(--danger)', fontWeight: 700 }}>{o.error}</span></li>)}
+          </ul>
+        </Modal>
+      )}
     </div>
   );
 }

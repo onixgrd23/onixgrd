@@ -6,8 +6,11 @@ export interface User {
   id: string;
   name: string;
   role: Role;
-  /** PIN de 4 dígitos. En producción se guarda con hash en el servidor (ver supabase/schema.sql). */
-  pin: string;
+  /** Solo datos de prueba (modo local). */
+  pin?: string;
+  /** En línea: sha256(salt + ':' + pin) en hex, generado en el servidor (supabase/schema.sql). */
+  salt?: string;
+  pinHash?: string;
 }
 
 export type CategoryId = 'desechables' | 'empaques' | 'ecologica' | 'higiene';
@@ -101,6 +104,10 @@ export type ReceiptChannel = 'impreso' | 'whatsapp' | 'ninguno';
 export interface Sale {
   id: string;
   number: number;
+  /** Código del equipo (C1, C2…) en modo en línea: la venta se muestra como C1-1001. */
+  deviceCode?: string;
+  /** Tipo de NCF pedido; en línea el número lo asigna el servidor al sincronizar. */
+  ncfType?: 'B01' | 'B02';
   at: string;
   cashierId: string;
   sessionId: string;
@@ -126,6 +133,7 @@ export interface Sale {
 export interface CashSession {
   id: string;
   cashierId: string;
+  deviceCode?: string;
   openedAt: string;
   openingAmount: number;
   closedAt?: string;

@@ -120,3 +120,13 @@ a { color: var(--accent-text); }
 .pos-disc .ps-input input { height: 38px; }
 @media (max-height: 760px) { .pos-ticket-foot .ps-sum-total strong { font-size: 36px; line-height: 40px; } }
 .app.in-caja .app-toasts { top: auto; right: auto; bottom: var(--space-6); left: 96px; }
+.app-sync { display: flex; align-items: center; gap: var(--space-2); min-height: var(--tap-min); margin: 0 0 var(--space-2); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-md); background: transparent; color: var(--sidebar-ink-muted); font: 600 13px/16px var(--font-sans); cursor: pointer; text-align: left; }
+.app-sync:hover { background: var(--sidebar-active); color: var(--sidebar-ink); }
+.app-sync[data-state="pending"] { color: var(--warning-fill); }
+.app-sync[data-state="off"] { color: var(--sidebar-ink); background: var(--sidebar-active); }
+.app-sync:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ps-side.is-collapsed .app-sync { justify-content: center; padding: 0; width: var(--tap-pos); }
+.spin { animation: spin 1s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
+@media (max-width: 900px) { .app .app-sync { display: none; } }

@@ -30,7 +30,46 @@ Al abrir por primera vez trae 18 productos de ejemplo y tres usuarios:
 | Ana (Caja) | 1111 |
 | Luis (Almacén) | 2222 |
 
-> En esta versión los datos se guardan **en el navegador de cada equipo** (funciona sin internet). Para compartir las existencias entre la caja, el almacén y el celular hace falta el paso 2: la base de datos en línea (ver abajo).
+> Sin configurar nada, la app arranca en **modo de prueba**: los datos se guardan solo en el navegador de ese equipo. Para que la caja, el almacén y el celular compartan las mismas existencias, conecta la base de datos en línea (siguiente sección).
+
+## Conectar la base de datos en línea (Supabase)
+
+Con esto todos los equipos ven las mismas existencias al instante. Si se cae el internet, la caja sigue vendiendo: guarda las ventas en el equipo y las envía solas al volver la conexión, sin duplicarlas. El NCF sí necesita conexión, porque el número lo asigna el servidor.
+
+**Cómo funciona el acceso:**
+- **Equipos:** cada uno (PC de caja, tablet, celular de almacén) entra **una sola vez** con una cuenta creada por el dueño.
+- **Personas:** cada una entra en el equipo con su **PIN de 4 dígitos**.
+
+### 1. Crear el proyecto (una vez, unos 10 minutos)
+
+1. **Crea el proyecto.** Entra a [supabase.com](https://supabase.com), crea una cuenta y un proyecto nuevo (plan gratis). Región sugerida: *East US*.
+2. **Carga la base de datos.** En el menú **SQL Editor**, pega todo el contenido de [`supabase/schema.sql`](supabase/schema.sql) y pulsa **Run**.
+3. **Crea las cuentas de los equipos.** En **Authentication → Users → Add user → Create new user**, crea una por equipo, con correo y contraseña. Por ejemplo `caja1@plastisof.do`. Marca *Auto Confirm User*. Copia el **User UID** de cada una.
+4. **Agrega personas, equipos y NCF.** Abre [`supabase/setup.sql`](supabase/setup.sql) y cambia los nombres, los PIN y los UID de los equipos. Si ya tienes la secuencia de NCF de la DGII, agrégala ahí también. Pégalo en el **SQL Editor** y pulsa **Run**.
+5. **Copia los datos de conexión.** En **Project Settings → API** copia la **Project URL** y la **anon public key**.
+
+### 2. Conectar la app
+
+- **En la app publicada (Vercel o Netlify):** agrega dos variables de entorno, `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`, con esos valores, y vuelve a publicar.
+- **En tu computadora:** copia `.env.example` como `.env.local`, pon los valores y corre `npm run dev`.
+
+La *anon key* es pública por diseño: sin una cuenta de equipo registrada no deja ver ni cambiar nada. Las existencias solo se modifican mediante funciones del servidor que validan el perfil de cada persona.
+
+### 3. Configurar cada equipo
+
+Abre la app en el equipo y escribe el correo y la contraseña de ese equipo. Listo: desde ahí cada persona entra con su PIN. En la barra lateral se ve el estado: **Sincronizado**, **N por enviar** o **Sin conexión**.
+
+### Agregar o cambiar personas
+
+En el SQL Editor de Supabase:
+
+```sql
+select create_staff('María', 'cajero', '4821');                       -- nueva persona: 'admin', 'cajero' o 'almacen'
+select set_staff_pin(id, '9090') from staff where name = 'María';     -- cambiar PIN
+update staff set active = false where name = 'María';                 -- quitar acceso
+```
+
+Para cargar el catálogo real de productos, ver *Próximos pasos*.
 
 ## Cómo correrlo
 
@@ -50,7 +89,7 @@ Abre la dirección que aparece (normalmente http://localhost:5173).
 npm test
 ```
 
-Pruebas de las reglas del negocio: precios, precio mayor, ITBIS, devuelta, descuento de existencias, anulación, entradas, ajustes y cuadre.
+Pruebas de las reglas del negocio (precios, precio mayor, ITBIS, devuelta, existencias, anulación, entradas, ajustes, cuadre) y de la sincronización (cola de envío, reintentos sin conexión, rechazos del servidor, PIN). Las pruebas de la base de datos están en [`supabase/tests`](supabase/tests/README.md).
 
 ```bash
 npm run build
@@ -69,31 +108,33 @@ Genera la versión para publicar en `dist/`.
 ```
 src/
   domain/      reglas del negocio puras (precios, ITBIS, permisos) + pruebas
-  data/        estado, operaciones que mueven existencias, datos de ejemplo
+  data/        estado, operaciones que mueven existencias, cola y sincronización con Supabase, datos de ejemplo
   ui/          componentes del sistema de diseño PLASTISOF
   screens/     pantallas (Login, Panel, Caja, Cierre, Ventas, Productos, Ficha, Entradas, Kardex, Receipt)
   styles/      tokens.css (generado del sistema de diseño), components.css, app.css
 supabase/
-  schema.sql   base de datos para el paso 2
+  schema.sql   base de datos: tablas, funciones que mueven existencias, seguridad
+  setup.sql    personas, equipos y NCF iniciales
+  tests/       pruebas de la base de datos y del contrato app ↔ servidor
 public/        logos oficiales
 ```
 
-Toda modificación de existencias pasa por `src/data/store.ts` (`completeSale`, `voidSale`, `receiveGoods`, `adjustStock`, `saveProduct`) y deja su movimiento en el kardex.
+Toda modificación de existencias pasa por `src/data/store.ts` (`completeSale`, `voidSale`, `receiveGoods`, `adjustStock`, `saveProduct`) y deja su movimiento en el kardex. En modo en línea cada una agrega su operación a una cola (`outbox`) que `src/data/sync.ts` envía en orden a las funciones de `supabase/schema.sql`; cada operación lleva un id generado en el equipo, así un reenvío nunca se registra dos veces.
 
 El diseño sale del sistema de diseño PLASTISOF: colores del logo (marino `#040D3D`, azul `#003CFE`), Space Grotesk, iconos Lucide, controles táctiles de 44 px como mínimo.
 
 ## Próximos pasos
 
-1. **Base de datos en línea (Supabase).** Crear el proyecto, correr `supabase/schema.sql` y conectar la app para que todos los equipos vean las mismas existencias en tiempo real. Las ventas hechas sin conexión se guardan en el equipo y se suben al volver (el esquema ya evita duplicarlas).
-2. **Catálogo real.** Cargar los productos de PLASTISOF (se puede importar desde Excel) con fotos.
-3. **Usuarios reales** y PIN guardados con cifrado en el servidor.
-4. **Catálogo de precios** imprimible o para WhatsApp, versión Mayor y Detalle.
-5. **Reportes** para el administrador.
+1. **Catálogo real.** Importar los productos de PLASTISOF desde Excel, con fotos.
+2. **Pantalla de usuarios** para que el administrador agregue personas y cambie PIN desde la app.
+3. **Catálogo de precios** imprimible o para WhatsApp, versión Mayor y Detalle.
+4. **Reportes** para el administrador.
+5. **Instalable** en la tablet y el celular (PWA) y modo sin conexión al abrir la app sin internet.
 
 ## Preguntas abiertas del brief
 
 - ¿Los precios se manejan **con o sin ITBIS incluido**? Hoy se cobran sin ITBIS y se suma el 18 % al total.
-- ¿Se emitirán **NCF** reales desde el sistema? Hace falta la secuencia autorizada por la DGII; hoy se numeran desde B0100000001 / B0200000001.
+- ¿Se emitirán **NCF** reales desde el sistema? En línea el servidor los asigna de la secuencia que se cargue en `setup.sql`; hace falta la autorizada por la DGII.
 - ¿El recibo lleva **razón social y RNC** (PLASTSOF SRL)?
 - ¿Habrá **crédito** para clientes mayoristas (cuentas por cobrar)?
 - ¿Una sola tienda o también **almacén separado**?

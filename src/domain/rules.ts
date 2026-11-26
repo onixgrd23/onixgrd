@@ -11,6 +11,10 @@ export function money(n: number): string {
   return 'RD$ ' + (n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+export function saleLabel(s: { number: number; deviceCode?: string }): string {
+  return s.deviceCode ? `${s.deviceCode}-${s.number}` : `#${s.number}`;
+}
+
 export function units(n: number): string {
   return (n || 0).toLocaleString('en-US');
 }

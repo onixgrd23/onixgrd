@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useStore } from '../data/StoreProvider';
 import { CATEGORIES } from '../data/seed';
 import { completeSale, currentSession, holdTicket, openSession, takeHeld, uid } from '../data/store';
-import { changeDue, matchesSearch, money, priceTicket, round2, stockStatus, totals, units } from '../domain/rules';
+import { changeDue, matchesSearch, money, priceTicket, round2, saleLabel, stockStatus, totals, units } from '../domain/rules';
 import type { CategoryId, PaymentMethod, PricedLine, Product, ReceiptChannel, Sale, SaleMode, TicketLine } from '../domain/types';
 import { Button, CategoryTabs, EmptyState, Field, Modal, ModeToggle, ProductCard, QtyStepper, StatusBadge } from '../ui';
 import { Receipt } from './Receipt';
@@ -38,7 +38,7 @@ function Apertura() {
 }
 
 function Venta({ sessionId }: { sessionId: string }) {
-  const { state, user, run, toast, can, online } = useStore();
+  const { state, user, run, toast, can, online, remote, syncNow } = useStore();
   const nav = useNavigate();
   const [q, setQ] = useState('');
   const [cat, setCat] = useState<'todos' | CategoryId>('todos');
@@ -47,7 +47,9 @@ function Venta({ sessionId }: { sessionId: string }) {
   const [customer, setCustomer] = useState('');
   const [discount, setDiscount] = useState('');
   const [paying, setPaying] = useState(false);
-  const [done, setDone] = useState<Sale>();
+  const [doneId, setDone] = useState<string>();
+  const [waitingNcf, setWaitingNcf] = useState(false);
+  const done = state.sales.find((x) => x.id === doneId);
   const searchRef = useRef<HTMLInputElement>(null);
 
   const products = useMemo(() => new Map(state.products.map((p) => [p.id, p])), [state.products]);
@@ -138,7 +140,7 @@ function Venta({ sessionId }: { sessionId: string }) {
       <aside className="pos-ticket" aria-label="Ticket">
         <div className="pos-ticket-head">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-            <h2 className="t-h2">Ticket #{state.nextSaleNumber}</h2>
+            <h2 className="t-h2">Ticket {saleLabel({ number: state.nextSaleNumber, deviceCode: state.deviceCode })}</h2>
             <ModeToggle value={mode} onChange={setMode} />
           </div>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
@@ -175,7 +177,7 @@ function Venta({ sessionId }: { sessionId: string }) {
       </aside>
 
       {paying && (
-        <Cobro total={t.total} onClose={() => setPaying(false)} onConfirm={(c) => {
+        <Cobro total={t.total} ncfNeedsConnection={remote && !online} onClose={() => setPaying(false)} onConfirm={async (c) => {
           let sale: Sale | undefined;
           const ok = run((s) => {
             const r = completeSale(s, {
@@ -186,9 +188,17 @@ function Venta({ sessionId }: { sessionId: string }) {
             return r.state;
           });
           if (!ok || !sale) return;
+          const saleId = (sale as Sale).id;
           setPaying(false);
-          setDone(sale);
+          setDone(saleId);
           reset();
+          // En línea el NCF lo asigna el servidor: se espera la respuesta antes de imprimir o enviar.
+          if (remote && c.ncfType) {
+            setWaitingNcf(true);
+            const synced = await syncNow();
+            setWaitingNcf(false);
+            if (!synced) toast({ tone: 'warning', title: 'NCF pendiente', body: 'La venta quedó guardada; el comprobante se asignará al reconectar.' });
+          }
           if (c.receipt === 'whatsapp') openWhatsApp(sale, c.phone);
           if (c.receipt === 'impreso') setTimeout(() => window.print(), 300);
           if (!online) toast({ tone: 'info', title: 'Venta guardada sin conexión', body: 'Se sincronizará al volver la conexión.' });
@@ -204,7 +214,7 @@ function Venta({ sessionId }: { sessionId: string }) {
           <div className="pos-due" style={{ background: 'var(--success-bg)', color: 'var(--success)' }}>
             <span>Devuelta</span><strong>{money(done.change)}</strong>
           </div>
-          <Receipt sale={done} />
+          {waitingNcf ? <p className="t-muted" style={{ textAlign: 'center' }}>Obteniendo comprobante fiscal…</p> : <Receipt sale={done} />}
         </Modal>
       )}
     </div>
@@ -250,9 +260,9 @@ function Line({ l, product, onQty, onPres, onRemove }: { l: PricedLine; product:
 
 type Method = PaymentMethod | 'mixto';
 
-function Cobro({ total, onClose, onConfirm }: {
-  total: number; onClose(): void;
-  onConfirm(c: { payments: { method: PaymentMethod; amount: number }[]; ncfType?: 'B01' | 'B02'; receipt: ReceiptChannel; phone?: string }): void;
+function Cobro({ total, onClose, onConfirm, ncfNeedsConnection }: {
+  total: number; onClose(): void; ncfNeedsConnection?: boolean;
+  onConfirm(c: { payments: { method: PaymentMethod; amount: number }[]; ncfType?: 'B01' | 'B02'; receipt: ReceiptChannel; phone?: string }): void | Promise<void>;
 }) {
   const [method, setMethod] = useState<Method>('efectivo');
   const [cash, setCash] = useState('');
@@ -278,7 +288,7 @@ function Cobro({ total, onClose, onConfirm }: {
     <Modal title="Cobro" onClose={onClose} width={560}
       footer={<>
         <Button variant="secondary" size="lg" onClick={onClose}>Volver</Button>
-        <Button size="lg" disabled={!ok} onClick={() => onConfirm({ payments, ncfType: ncf ? ncfType : undefined, receipt, phone })}>Confirmar cobro</Button>
+        <Button size="lg" disabled={!ok} onClick={() => onConfirm({ payments, ncfType: ncf && !ncfNeedsConnection ? ncfType : undefined, receipt, phone })}>Confirmar cobro</Button>
       </>}>
       <div className="pos-due"><span className="t-h3">Total a cobrar</span><strong>{money(total)}</strong></div>
       <div className="app-seg" role="group" aria-label="Forma de pago">
@@ -303,8 +313,9 @@ function Cobro({ total, onClose, onConfirm }: {
           <strong>{money(due.remaining > 0 ? due.remaining : due.change)}</strong>
         </div>
       )}
-      <label className="app-check"><input type="checkbox" checked={ncf} onChange={(e) => setNcf(e.target.checked)} />Comprobante fiscal (NCF)</label>
-      {ncf && (
+      <label className="app-check"><input type="checkbox" checked={ncf && !ncfNeedsConnection} disabled={ncfNeedsConnection} onChange={(e) => setNcf(e.target.checked)} />Comprobante fiscal (NCF)</label>
+      {ncfNeedsConnection && <p className="t-muted" style={{ margin: '-8px 0 0' }}>El NCF necesita conexión: el número lo asigna el servidor.</p>}
+      {ncf && !ncfNeedsConnection && (
         <div className="app-seg" role="group" aria-label="Tipo de comprobante">
           <button type="button" aria-pressed={ncfType === 'B02'} onClick={() => setNcfType('B02')}>Consumidor final<span className="t-muted">B02</span></button>
           <button type="button" aria-pressed={ncfType === 'B01'} onClick={() => setNcfType('B01')}>Crédito fiscal<span className="t-muted">B01</span></button>
@@ -325,7 +336,7 @@ function Cobro({ total, onClose, onConfirm }: {
 
 function openWhatsApp(sale: Sale, phone?: string) {
   const lines = sale.lines.map((l) => `${l.qty} × ${l.name} (${l.presentationLabel}) ${money(l.subtotal)}`).join('\n');
-  const text = `PLASTISOF — Venta #${sale.number}\n${lines}\nITBIS: ${money(sale.itbis)}\nTotal: ${money(sale.total)}\nGracias por su compra.`;
+  const text = `PLASTISOF — Venta ${saleLabel(sale)}\n${lines}\nITBIS: ${money(sale.itbis)}\nTotal: ${money(sale.total)}\nGracias por su compra.`;
   const digits = (phone ?? '').replace(/\D/g, '');
   const num = digits.length === 10 ? '1' + digits : digits;
   window.open(`https://wa.me/${num}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');

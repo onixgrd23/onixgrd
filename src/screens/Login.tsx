@@ -1,17 +1,25 @@
 import { useState } from 'react';
 import { useStore } from '../data/StoreProvider';
-import { PinPad } from '../ui';
+import { Button, PinPad } from '../ui';
 
 const ROLE = { admin: 'Administrador', cajero: 'Cajero', almacen: 'Almacén' };
 
 export default function Login() {
-  const { state, login } = useStore();
-  const [userId, setUserId] = useState(state.users.find((u) => u.role === 'cajero')?.id ?? state.users[0].id);
+  const { state, login, remote, device, syncNow, unlinkDevice, sync } = useStore();
+  const [picked, setUserId] = useState<string>();
+  const userId = picked ?? state.users.find((u) => u.role === 'cajero')?.id ?? state.users[0]?.id;
   const [error, setError] = useState<string>();
   const [tries, setTries] = useState(0);
 
   return (
     <div className="login">
+      {state.users.length === 0 ? (
+        <div className="login-card">
+          <img className="login-logo" src="/plastisof-logo.png" alt="PLASTISOF" />
+          <p className="t-muted" style={{ textAlign: 'center' }}>{sync.syncing ? 'Descargando datos del servidor…' : 'No se pudieron descargar los datos. Revisa la conexión, y que en Supabase existan personas (supabase/setup.sql).'}</p>
+          <Button onClick={() => void syncNow()} disabled={sync.syncing}>Reintentar</Button>
+        </div>
+      ) : (
       <div className="login-card">
         <img className="login-logo" src="/plastisof-logo.png" alt="PLASTISOF — Distribuidora de desechables" />
         <div style={{ width: '100%' }}>
@@ -26,11 +34,19 @@ export default function Login() {
         </div>
         <div className="t-h3">Escribe tu PIN</div>
         <PinPad resetKey={`${userId}-${tries}`} error={error}
-          onComplete={(pin) => {
-            if (!login(userId, pin)) { setError('PIN incorrecto. Intenta de nuevo.'); setTries((t) => t + 1); }
+          onComplete={async (pin) => {
+            if (!userId || !(await login(userId, pin))) { setError('PIN incorrecto. Intenta de nuevo.'); setTries((t) => t + 1); }
           }} />
-        <p className="t-muted" style={{ margin: 0, textAlign: 'center' }}>Datos de prueba · PIN: Administrador 0000 · Caja 1111 · Almacén 2222</p>
+        {remote ? (
+          <p className="t-muted" style={{ margin: 0, textAlign: 'center' }}>
+            Equipo {typeof device === 'object' ? `${device.name} (${device.code})` : ''} ·{' '}
+            <a href="#" onClick={(e) => { e.preventDefault(); if (sync.pending) alert(`Hay ${sync.pending} operaciones sin enviar. Conéctate y espera a que se sincronicen antes de desconectar el equipo.`); else if (confirm('¿Desconectar este equipo de PLASTISOF?')) void unlinkDevice(); }}>Desconectar equipo</a>
+          </p>
+        ) : (
+          <p className="t-muted" style={{ margin: 0, textAlign: 'center' }}>Datos de prueba · PIN: Administrador 0000 · Caja 1111 · Almacén 2222</p>
+        )}
       </div>
+      )}
     </div>
   );
 }

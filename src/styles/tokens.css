@@ -1,0 +1,94 @@
+/* PLASTISOF — generado desde el sistema de diseño (tokens.json). No editar a mano: cambia los tokens en el sistema de diseño. */
+
+:root, [data-theme="light"] {
+  --brand-navy: #040d3d;
+  --brand-blue: #003cfe;
+  --blue-royal: #0024f0;
+  --surface: #ffffff;
+  --surface-sunken: #f4f6fa;
+  --surface-muted: #eceff5;
+  --border: #e1e5ee;
+  --border-strong: #767d95;
+  --ink: #040d3d;
+  --ink-muted: #545b74;
+  --ink-disabled: #a3a8b8;
+  --primary: #003cfe;
+  --primary-hover: #0030cc;
+  --primary-tint: #e8eeff;
+  --on-primary: #ffffff;
+  --accent-text: #003cfe;
+  --focus: #003cfe;
+  --sidebar: #040d3d;
+  --sidebar-active: #16205a;
+  --sidebar-ink: #ffffff;
+  --sidebar-ink-muted: #aab1cf;
+  --success: #087443;
+  --success-bg: #e3f5ea;
+  --warning: #7a5600;
+  --warning-bg: #fff3c4;
+  --warning-fill: #f5b800;
+  --danger: #c42727;
+  --danger-bg: #fdeaea;
+  --info: #545b74;
+  --info-bg: #eceff5;
+  --scrim: rgba(4, 13, 61, 0.48);
+  --shadow-card: 0 1px 2px rgba(4, 13, 61, 0.06);
+  --shadow-pop: 0 12px 32px rgba(4, 13, 61, 0.16);
+}
+
+[data-theme="dark"] {
+  --brand-navy: #040d3d;
+  --brand-blue: #003cfe;
+  --blue-royal: #0024f0;
+  --surface: #0b1030;
+  --surface-sunken: #060920;
+  --surface-muted: #151b45;
+  --border: #252c5e;
+  --border-strong: #6d76a8;
+  --ink: #f2f4fa;
+  --ink-muted: #a9afc8;
+  --ink-disabled: #4d557f;
+  --primary: #2f5bff;
+  --primary-hover: #1f48e6;
+  --primary-tint: #18225e;
+  --on-primary: #ffffff;
+  --accent-text: #8ea6ff;
+  --focus: #8ea6ff;
+  --sidebar: #060920;
+  --sidebar-active: #151b45;
+  --sidebar-ink: #f2f4fa;
+  --sidebar-ink-muted: #a9afc8;
+  --success: #5ee0a1;
+  --success-bg: #0d2e22;
+  --warning: #ffd25c;
+  --warning-bg: #33290a;
+  --warning-fill: #f5b800;
+  --danger: #ff8a80;
+  --danger-bg: #3a1416;
+  --info: #a9afc8;
+  --info-bg: #151b45;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
+
+:root {
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --tap-min: 44px;
+  --tap-pos: 56px;
+  --tap-cta: 72px;
+  --sidebar-width: 240px;
+  --ticket-width: 400px;
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 16px;
+  --radius-pill: 999px;
+  --font-sans: "Space Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
